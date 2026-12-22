@@ -10,7 +10,7 @@ import {
   type TerritoryId,
 } from '../data/world';
 import type { DemoState } from '../demo';
-import { CONTINENT_COLORS } from '../map/renderer';
+import { CONTINENT_COLORS, TERRITORY_TINTS } from '../map/renderer';
 
 export interface InfoCardHandlers {
   onClose: () => void;
@@ -69,7 +69,7 @@ export class InfoCard {
       .map((n) => {
         const nt = TERRITORY_BY_ID.get(n)!;
         const sea = isSeaBorder(id, n);
-        const ownerColor = demo ? demo.players[demo.owner.get(n)!].color : CONTINENT_COLORS[nt.continent];
+        const ownerColor = demo ? demo.players[demo.owner.get(n)!].color : TERRITORY_TINTS[n];
         return `<button class="chip" data-neighbour="${n}" title="${sea ? 'Connected by sea lane' : 'Shared land border'}">
           <span class="dot" style="background:${ownerColor}"></span>${nt.name}${sea ? '<span class="sea-mark" aria-label="by sea">≈</span>' : ''}
         </button>`;

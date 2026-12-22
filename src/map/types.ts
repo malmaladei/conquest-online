@@ -23,6 +23,6 @@ export interface GeneratedMap {
   ripplePath: string;
   territories: GeneratedTerritory[];
   continents: { id: ContinentId; path: string }[];
-  seaLanes: { a: TerritoryId; b: TerritoryId; points: Point[]; wraps?: 'west' | 'east' }[];
+  seaLanes: { a: TerritoryId; b: TerritoryId; from: TerritoryId; points: Point[]; wraps?: 'west' | 'east' }[];
   decor: Decor;
 }

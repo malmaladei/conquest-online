@@ -1,0 +1,196 @@
+/* 3D dice in the battle panel (CSS cubes). Only transform and opacity are animated. */
+.map-dice-overlay {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  z-index: 1;
+}
+.attack-dice-mount .map-dice-overlay { margin: 0; }
+.map-dice-overlay.visible { opacity: 1; }
+.map-dice-overlay.fading { opacity: 0; transition: opacity 0.4s ease; }
+
+/* One column per compared pair: attacker on top, defender below, chevron in between. */
+.map-dice-board {
+  --die: 44px;
+  --die-half: 22px;
+  --die-throw: 1100ms;
+  display: grid;
+  grid-template-columns: 30px repeat(var(--cols, 3), var(--die)) 30px;
+  grid-template-rows: var(--die) 22px var(--die);
+  column-gap: 14px;
+  align-items: center;
+  justify-items: center;
+  padding: 6px 0 8px;
+}
+.map-dice-label {
+  grid-column: 1;
+  justify-self: start;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.map-dice-label[data-side='atk'] { grid-row: 1; color: color-mix(in srgb, var(--atk-color, #b8352b) 75%, #1a0f06); }
+.map-dice-label[data-side='def'] { grid-row: 3; color: color-mix(in srgb, var(--def-color, #2f6db3) 75%, #1a0f06); }
+
+/* ---- a die: wrap (result state) > toss (flight path) > shadow + scene > cube (tumble) ---- */
+.map-die-wrap {
+  position: relative;
+  width: var(--die);
+  height: var(--die);
+  transition: transform 0.3s cubic-bezier(0.3, 1.7, 0.5, 1), opacity 0.3s ease;
+}
+.map-die-wrap[data-side='atk'] {
+  grid-row: 1;
+  --die-hi: color-mix(in srgb, var(--atk-color, #b8352b) 88%, #fff);
+  --die-lo: color-mix(in srgb, var(--atk-color, #b8352b) 80%, #1a0f06);
+  --die-edge: color-mix(in srgb, var(--atk-color, #b8352b) 42%, #1a0f06);
+  --die-core: color-mix(in srgb, var(--atk-color, #b8352b) 66%, #1a0f06);
+}
+.map-die-wrap[data-side='def'] {
+  grid-row: 3;
+  --die-hi: color-mix(in srgb, var(--def-color, #2f6db3) 88%, #fff);
+  --die-lo: color-mix(in srgb, var(--def-color, #2f6db3) 80%, #1a0f06);
+  --die-edge: color-mix(in srgb, var(--def-color, #2f6db3) 42%, #1a0f06);
+  --die-core: color-mix(in srgb, var(--def-color, #2f6db3) 66%, #1a0f06);
+}
+
+/* Seen from above: the die flies in sideways, "height" is scale, and it bounces twice. */
+.map-die-toss {
+  position: absolute;
+  inset: 0;
+  animation: map-die-toss var(--die-throw) linear var(--d, 0ms) both;
+  will-change: transform, opacity;
+}
+@keyframes map-die-toss {
+  0% { transform: translate(var(--tx), var(--ty)) scale(1.4); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.6); }
+  10% { opacity: 1; }
+  40% { transform: translate(calc(var(--tx) * 0.26), calc(var(--ty) * 0.26)) scale(1); opacity: 1; animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1); }
+  55% { transform: translate(calc(var(--tx) * 0.12), calc(var(--ty) * 0.12)) scale(1.17); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  70% { transform: translate(calc(var(--tx) * 0.04), calc(var(--ty) * 0.04)) scale(1); animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1); }
+  80% { transform: translate(calc(var(--tx) * 0.015), calc(var(--ty) * 0.015)) scale(1.05); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  90%, 100% { transform: translate(0, 0) scale(1); opacity: 1; }
+}
+
+/* Contact shadow: far away and faint while the die is up, tight and dark on contact. */
+.map-die-shadow {
+  position: absolute;
+  inset: 3px 1px -3px 1px;
+  border-radius: 10px;
+  background: rgba(30, 18, 6, 0.6);
+  filter: blur(3px);
+  animation: map-die-shadow var(--die-throw) linear var(--d, 0ms) both;
+}
+@keyframes map-die-shadow {
+  0% { transform: translate(9px, 14px) scale(1.1); opacity: 0; animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.6); }
+  40% { transform: translate(0, 0) scale(1); opacity: 0.75; animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1); }
+  55% { transform: translate(3px, 5px) scale(1.04); opacity: 0.4; animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  70% { transform: translate(0, 0) scale(1); opacity: 0.75; animation-timing-function: cubic-bezier(0.1, 0.6, 0.4, 1); }
+  80% { transform: translate(1px, 2px) scale(1.01); opacity: 0.6; animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  90%, 100% { transform: translate(0, 0) scale(1); opacity: 0.75; }
+}
+
+.map-die-scene {
+  position: absolute;
+  inset: 0;
+  perspective: 380px;
+}
+.map-die-cube {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateZ(0deg) rotateX(var(--end-x)) rotateY(var(--end-y));
+  /* Ends on the final pose itself, so nothing snaps when the animation is over. */
+  animation: map-die-tumble calc(var(--die-throw) * 0.9) cubic-bezier(0.18, 0.55, 0.3, 1) var(--d, 0ms) both;
+}
+@keyframes map-die-tumble {
+  from { transform: rotateZ(var(--sz)) rotateX(calc(var(--end-x) + var(--sx))) rotateY(calc(var(--end-y) + var(--sy))); }
+  to { transform: rotateZ(0deg) rotateX(var(--end-x)) rotateY(var(--end-y)); }
+}
+
+.map-die-face,
+.map-die-core {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+.map-die-face {
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1.5px solid var(--die-edge);
+  background: linear-gradient(145deg, var(--die-hi), var(--die-lo));
+  box-shadow: inset 1.5px 1.5px 0 rgba(255, 236, 205, 0.34), inset -1.5px -1.5px 0 rgba(0, 0, 0, 0.22);
+}
+.map-die-face svg { width: 100%; height: 100%; display: block; }
+.map-die-face circle { fill: #f8efd8; stroke: rgba(20, 10, 4, 0.45); stroke-width: 0.8; }
+/* Square inner cube that closes the gaps the rounded face corners leave open. */
+.map-die-core { inset: 4px; background: var(--die-core); }
+
+/* Opposite faces add up to 7: 1 front / 6 back, 2 right / 5 left, 3 top / 4 bottom. */
+.map-die-face.f1 { transform: translateZ(var(--die-half)); }
+.map-die-face.f2 { transform: rotateY(90deg) translateZ(var(--die-half)); }
+.map-die-face.f3 { transform: rotateX(90deg) translateZ(var(--die-half)); }
+.map-die-face.f4 { transform: rotateX(-90deg) translateZ(var(--die-half)); }
+.map-die-face.f5 { transform: rotateY(-90deg) translateZ(var(--die-half)); }
+.map-die-face.f6 { transform: rotateY(180deg) translateZ(var(--die-half)); }
+.map-die-core.c1 { transform: translateZ(calc(var(--die-half) - 4px)); }
+.map-die-core.c2 { transform: rotateY(90deg) translateZ(calc(var(--die-half) - 4px)); }
+.map-die-core.c3 { transform: rotateX(90deg) translateZ(calc(var(--die-half) - 4px)); }
+.map-die-core.c4 { transform: rotateX(-90deg) translateZ(calc(var(--die-half) - 4px)); }
+.map-die-core.c5 { transform: rotateY(-90deg) translateZ(calc(var(--die-half) - 4px)); }
+.map-die-core.c6 { transform: rotateY(180deg) translateZ(calc(var(--die-half) - 4px)); }
+
+/* ---- result: winner pops and gets a gold ring, loser sinks back, chevron points at the loser ---- */
+.map-die-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 12px;
+  border: 2px solid var(--gold, #c9a24a);
+  box-shadow: 0 0 0 1px rgba(59, 42, 26, 0.55), inset 0 0 0 1px rgba(59, 42, 26, 0.35);
+  opacity: 0;
+  transform: scale(1.45);
+  transition: transform 0.32s cubic-bezier(0.2, 1.5, 0.4, 1), opacity 0.18s ease;
+}
+.map-die-wrap.map-die-won { transform: scale(1.06); z-index: 1; }
+.map-die-wrap.map-die-won::after { opacity: 1; transform: scale(1); }
+.map-die-wrap.map-die-lost { transform: scale(0.88); opacity: 0.46; }
+.map-die-wrap.map-die-idle { opacity: 0.6; }
+
+.map-dice-mark {
+  grid-row: 2;
+  width: 16px;
+  height: 12px;
+  opacity: 0;
+  transform: scale(0.3);
+  transition: transform 0.3s cubic-bezier(0.3, 1.7, 0.5, 1), opacity 0.15s ease;
+}
+.map-dice-mark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.map-dice-mark path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.map-dice-mark[data-winner='atk'] { color: color-mix(in srgb, var(--atk-color, #b8352b) 75%, #1a0f06); }
+.map-dice-mark[data-winner='def'] { color: color-mix(in srgb, var(--def-color, #2f6db3) 75%, #1a0f06); }
+.map-dice-mark[data-winner='def'] svg { transform: rotate(180deg); }
+.map-dice-mark.on { opacity: 1; transform: scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .map-die-toss { animation: map-die-appear 0.2s ease var(--d, 0ms) both; }
+  .map-die-shadow { animation: none; opacity: 0.75; }
+  .map-die-cube { animation: none; }
+  .map-die-wrap,
+  .map-die-wrap::after,
+  .map-dice-mark { transition: opacity 0.15s ease; }
+  .map-die-wrap.map-die-won,
+  .map-die-wrap.map-die-lost { transform: none; }
+  .map-die-wrap::after,
+  .map-dice-mark { transform: none; }
+}
+@keyframes map-die-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

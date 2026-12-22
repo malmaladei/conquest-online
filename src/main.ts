@@ -4,32 +4,32 @@
  */
 import './style.css';
 
+import { IS_FIREFOX } from './map/browser';
+import { SEA, SEA_LIGHT } from './map/symbols';
 import { CONTINENTS, TERRITORIES, type TerritoryId } from './data/world';
+
+if (IS_FIREFOX) document.documentElement.classList.add('is-firefox');
+const root = document.documentElement;
+root.style.setProperty('--sea', SEA);
+root.style.setProperty('--sea-light', SEA_LIGHT);
 import { generateDemo, type DemoState } from './demo';
 import mapData from './map/generated/map.json';
+import type { MapView } from './map/mapView';
 import { CONTINENT_COLORS, WorldMapView, type TerritoryState } from './map/renderer';
 import type { GeneratedMap } from './map/types';
+import { AttackController, type AttackPhase } from './ui/attackController';
+import { AttackPanel } from './ui/attackPanel';
 import { InfoCard } from './ui/infoCard';
+
+/** Demo UI treats player 0 as the human attacker. */
+const HUMAN_PLAYER = 0;
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <div class="stage"></div>
-  <div class="vignette"></div>
-
-  <header class="brand panel">
-    <div class="brand-mark" aria-hidden="true">
-      <svg viewBox="-20 -20 40 40"><circle r="17" fill="none" stroke="currentColor" stroke-width="2"/>
-        <path d="M0,-15 L4,0 L0,15 L-4,0 Z" fill="currentColor"/><path d="M-15,0 L0,4 L15,0 L0,-4 Z" fill="currentColor" opacity=".55"/></svg>
-    </div>
-    <div>
-      <h1>Conquest</h1>
-      <p>World board · 42 territories · 6 continents</p>
-    </div>
-  </header>
-
   <section class="controls panel" aria-label="Board options">
     <label class="switch">
-      <input type="checkbox" id="demo-toggle" />
+      <input type="checkbox" id="demo-toggle" checked />
       <span class="switch-track"><span class="switch-thumb"></span></span>
       <span>Demo game</span>
     </label>
@@ -41,17 +41,12 @@ app.innerHTML = `
 
   <section class="legend panel" aria-label="Legend"></section>
 
-  <nav class="zoom panel" aria-label="Zoom">
-    <button data-zoom="in" aria-label="Zoom in">+</button>
-    <button data-zoom="out" aria-label="Zoom out">−</button>
-    <button data-zoom="fit" aria-label="Fit map" title="Fit map">⤢</button>
-  </nav>
-
-  <p class="hint">Drag to pan · scroll or pinch to zoom · tap a territory</p>
+  <p class="hint" id="hint">Tap a territory · pinch or scroll to zoom</p>
 `;
 
 const stage = app.querySelector<HTMLDivElement>('.stage')!;
 const legend = app.querySelector<HTMLElement>('.legend')!;
+const hint = app.querySelector<HTMLParagraphElement>('#hint')!;
 const demoToggle = app.querySelector<HTMLInputElement>('#demo-toggle')!;
 const segmented = app.querySelector<HTMLElement>('.segmented')!;
 const reshuffle = app.querySelector<HTMLButtonElement>('#reshuffle')!;
@@ -60,17 +55,81 @@ let demo: DemoState | null = null;
 let playerCount = 3;
 let selected: TerritoryId | null = null;
 
-const map = new WorldMapView(stage, mapData as GeneratedMap, {
-  onSelect: (id) => {
+function syncHint(phase: AttackPhase): void {
+  if (!hint) return;
+  const lines: Record<AttackPhase, string> = {
+    idle: matchMedia('(hover: none)').matches
+      ? 'Tap your territory · ⚔ Attack when shown'
+      : 'Hover your territory · ⚔ Attack when shown',
+    pickTarget: 'Click an enemy neighbour to attack',
+    chooseCommit: 'Step 1 — choose armies · March',
+    marching: 'Armies marching…',
+    readyToRoll: 'Step 2 — roll dice',
+    rolling: 'Dice rolling · units fighting',
+    fighting: 'Applying losses…',
+    decision: 'Step 3 — attack again or retreat',
+  };
+  hint.textContent = demo ? lines[phase] : 'Tap a territory · pinch or scroll to zoom';
+}
+
+let attack: AttackController;
+
+const useThreeRenderer = new URLSearchParams(location.search).get('renderer') === 'three';
+if (useThreeRenderer) {
+  document.documentElement.classList.add('renderer-three');
+  hint.textContent = 'Three.js map · pinch or scroll to zoom';
+}
+
+const mapEvents = {
+  onSelect: (id: TerritoryId | null) => {
     selected = id;
-    card.show(id, demo);
+    if (attack.phase === 'idle') card.show(id, demo);
+    attack.onSelect(id);
   },
-});
+  onHover: (id: TerritoryId | null) => attack.onHover(id),
+  onViewChange: () => attack.onViewChange(),
+  onTerritoryClick: (id: TerritoryId) => attack.handleTerritoryClick(id),
+};
+
+// Three.js is large, so it is only fetched for the experimental 3D map.
+const map: MapView = useThreeRenderer
+  ? new (await import('./map/rendererThree')).WorldMapViewThree(stage, mapData as GeneratedMap, mapEvents)
+  : new WorldMapView(stage, mapData as GeneratedMap, mapEvents);
 
 const card = new InfoCard(app, {
-  onClose: () => map.select(null),
-  onNeighbourHover: (id) => map.preview(id),
+  onClose: () => {
+    if (attack.phase !== 'idle') attack.cancel();
+    else map.select(null);
+  },
+  onNeighbourHover: (id) => {
+    if (attack.phase !== 'idle') return;
+    map.preview(id);
+  },
   onNeighbourClick: (id) => map.select(id, true),
+});
+
+const attackPanel = new AttackPanel(map.hudLayer, {
+  onCancel: () => attack.cancel(),
+  onCommitChange: (d) => attack.changeCommit(d),
+  onMarch: () => void attack.marchAndFight(),
+  onRollDice: () => attack.rollDice(),
+  onAttackAgain: () => attack.attackAgain(),
+  onRetreat: () => void attack.retreat(),
+});
+
+attack = new AttackController({
+  map,
+  getDemo: () => demo,
+  humanPlayer: HUMAN_PLAYER,
+  panel: attackPanel,
+  onStateChange: () => {
+    if (attack.phase !== 'idle') card.el.classList.remove('open');
+  },
+  applyDemo: () => applyDemo(),
+  refreshLegend: () => {
+    if (demo) renderLegend();
+  },
+  syncHint,
 });
 
 function applyDemo(): void {
@@ -82,12 +141,13 @@ function applyDemo(): void {
     map.setOwnership(state);
   } else {
     map.setOwnership(null);
+    attack.reset();
   }
   app.classList.toggle('is-demo', !!demo);
   segmented.querySelectorAll('button').forEach((b) => (b.disabled = !demo));
   reshuffle.disabled = !demo;
   renderLegend();
-  card.show(selected, demo);
+  if (attack.phase === 'idle') card.show(selected, demo);
 }
 
 function renderLegend(): void {
@@ -96,8 +156,9 @@ function renderLegend(): void {
     const rows = d.players
       .map((p) => {
         const owned = TERRITORIES.filter((t) => d.owner.get(t.id) === p.id);
-        const armies = owned.reduce((s, t) => s + d.armies.get(t.id)!, 0);
-        return `<li><span class="dot" style="background:${p.color}"></span><b>${p.name}</b>
+        const armies = owned.reduce((s, t) => s + d.armies.get(t.id)!, p.id === HUMAN_PLAYER ? attack.engagedArmies : 0);
+        const you = p.id === HUMAN_PLAYER ? ' · you' : '';
+        return `<li><span class="dot" style="background:${p.color}"></span><b>${p.name}</b>${you}
           <span class="muted">${owned.length} terr. · ${armies} armies</span></li>`;
       })
       .join('');
@@ -113,6 +174,7 @@ function renderLegend(): void {
 
 demoToggle.addEventListener('change', () => {
   demo = demoToggle.checked ? generateDemo(playerCount) : null;
+  attack.reset();
   applyDemo();
 });
 segmented.addEventListener('click', (e) => {
@@ -124,31 +186,39 @@ segmented.addEventListener('click', (e) => {
     b.setAttribute('aria-checked', String(b === btn));
   });
   demo = generateDemo(playerCount);
+  attack.reset();
   applyDemo();
 });
 reshuffle.addEventListener('click', () => {
   demo = generateDemo(playerCount);
+  attack.reset();
   applyDemo();
 });
-app.querySelector('.zoom')!.addEventListener('click', (e) => {
-  const z = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset.zoom;
-  if (z === 'in') map.panZoom.zoomBy(1.5);
-  if (z === 'out') map.panZoom.zoomBy(1 / 1.5);
-  if (z === 'fit') map.panZoom.fit();
-});
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') map.select(null);
+  if (e.key === 'Escape') {
+    if (attack.phase !== 'idle') attack.cancel();
+    else map.select(null);
+  }
 });
 
-// URL flags make it easy to share / screenshot a given state: ?demo=4&zoom=europe
 const params = new URLSearchParams(location.search);
-if (params.has('demo')) {
-  playerCount = Math.min(4, Math.max(2, Number(params.get('demo')) || 3));
+const demoParam = params.get('demo');
+if (demoParam === '0' || demoParam === 'off') {
+  demoToggle.checked = false;
+  demo = null;
+} else {
+  if (demoParam != null && demoParam !== '') {
+    playerCount = Math.min(4, Math.max(2, Number(demoParam) || 3));
+  }
   demoToggle.checked = true;
-  segmented.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.players === String(playerCount)));
+  segmented.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.players === String(playerCount));
+    b.setAttribute('aria-checked', String(b.dataset.players === String(playerCount)));
+  });
   demo = generateDemo(playerCount);
 }
 applyDemo();
+syncHint('idle');
 const focus = params.get('focus') as TerritoryId | null;
 if (focus && TERRITORIES.some((t) => t.id === focus)) {
   const t = (mapData as GeneratedMap).territories.find((x) => x.id === focus)!;

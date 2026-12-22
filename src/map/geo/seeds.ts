@@ -86,5 +86,15 @@ export const ANCHOR_OVERRIDES: Partial<Record<TerritoryId, LonLat>> = {
  * points of the two territories.
  */
 export const SEA_LANE_VIA: Record<string, LonLat[]> = {
-  'greenland|ontario': [[-80, 61.5], [-68, 62]],
+  // Davis Strait → south of Baffin → Hudson Bay → Ontario (first via must sit
+  // near SE Greenland so the lane anchors there, not on the north coast).
+  'greenland|ontario': [
+    [-50, 61],
+    [-58, 61.5],
+    [-66, 61.5],
+    [-74, 62.5],
+    [-80, 62.5],
+    [-86, 59],
+    [-88, 57],
+  ],
 };

@@ -41,6 +41,7 @@ const out: GeneratedMap = {
   seaLanes: geo.seaLanes.map((l) => ({
     a: l.border.a,
     b: l.border.b,
+    from: l.from,
     points: l.points.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]),
     wraps: l.wraps,
   })),

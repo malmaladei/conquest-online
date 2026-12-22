@@ -9,6 +9,9 @@
   --parchment: #f1e4c3;
   --parchment-deep: #e3cf9f;
   --gold: #c9a24a;
+  /* Filled from map/symbols.ts in main.ts */
+  --sea: #b9c3a9;
+  --sea-light: #c6cdb3;
   --font-body: 'IM Fell English', Georgia, serif;
   --font-sc: 'IM Fell English SC', Georgia, serif;
   --font-display: 'Cinzel', Georgia, serif;
@@ -20,7 +23,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #2a2016;
+  background: var(--sea);
   color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
@@ -29,7 +32,12 @@ html, body {
 
 #app { position: fixed; inset: 0; }
 
-.stage { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #3a2d1f 0%, #1f170f 100%); }
+.stage {
+  position: absolute;
+  inset: 0;
+  /* Fallback if letterbox peeks through; sea-extend on .world should cover it. */
+  background: var(--sea);
+}
 
 .vignette {
   position: absolute;
@@ -41,10 +49,50 @@ html, body {
 /* ---------------------------------------------------------------- map ---- */
 
 /* The stage receives input; .world carries the single pan/zoom transform. */
-.map-stage { touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; overflow: hidden; }
-.map-stage.is-dragging { cursor: grabbing; }
+.map-stage { touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; overflow: hidden; }
 
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+
+/* WebGL test renderer (?renderer=three) */
+.map-three-canvas { display: block; pointer-events: none; }
+.map-three-labels {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.map-three-badge {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(var(--sym-scale, 1));
+  transform-origin: center center;
+  font-family: var(--font-sc);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255, 248, 230, 0.85);
+}
+.map-three-badge .badge-inner {
+  display: inline-flex;
+  min-width: 26px;
+  justify-content: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: linear-gradient(160deg, #f4e8ca, #e6d3a6);
+  box-shadow: 0 3px 10px rgba(20, 12, 4, 0.28);
+}
+.map-stage:not(.demo) .map-three-badge .armies { visibility: hidden; }
+
+/* Attack / combat camera: anything animating inside a layer repaints it on every frame of the
+   move, so transitions and keyframes are held until the camera has arrived. */
+.map-stage.camera-moving :is(
+  .tint, .tint-fill, .tint-rim, .sym-scale, .badge, .badge-inner, .t-label, .lane-line, .unit-layer,
+  .unit-motion, .unit-leg-l, .unit-leg-r, .unit-hoof-f, .unit-hoof-r, .unit-smoke, .unit-ember
+) {
+  transition: none !important;
+  animation-play-state: paused !important;
+}
 
 /*
  * Each layer is its own GPU-composited surface: panning/zooming only moves
@@ -52,7 +100,16 @@ html, body {
  * `.reraster` briefly drops the hint after a zoom so the browser rasterises
  * the layers again at the new scale (crisp instead of stretched).
  */
-.layer { position: absolute; left: -16px; top: -16px; overflow: visible; will-change: transform; pointer-events: none; }
+.layer {
+  position: absolute;
+  left: -16px;
+  /* Match extended sea viewBox so map content stays at world y=0. */
+  top: calc(-16px - var(--sea-bleed, 0px));
+  z-index: 1;
+  overflow: visible;
+  will-change: transform;
+  pointer-events: none;
+}
 .world.reraster,
 .world.reraster .layer { will-change: auto; }
 .layer-overlay .hit { pointer-events: all; }
@@ -76,14 +133,29 @@ html, body {
 .land { fill: #ecd7a4; }
 .coastline { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linejoin: round; stroke-opacity: 0.9; }
 
-/* Territory tint: currentColor is the continent (neutral) or player colour. */
-.tint { transition: color 0.5s ease; }
+/* Territory tint: fixed per-territory continent hue; player colour is badge + units only. */
 .tint path { fill: none; stroke: currentColor; stroke-linejoin: round; }
 .tint .tint-fill { fill: currentColor; fill-opacity: 0.13; stroke: none; transition: fill-opacity 0.4s; }
 .tint .r1 { stroke-width: 22; stroke-opacity: 0.08; }
 .tint .r2 { stroke-width: 11; stroke-opacity: 0.14; }
 .tint .r3 { stroke-width: 4; stroke-opacity: 0.3; }
 .demo .tint .tint-fill { fill-opacity: 0.4; }
+.tint.tint-conquest-swoosh { transition: color 1.45s cubic-bezier(0.35, 0.1, 0.15, 1); }
+.tint.tint-conquest-swoosh .tint-fill {
+  animation: tint-conquest-pulse 1.45s ease-out forwards;
+}
+@keyframes tint-conquest-pulse {
+  0% { fill-opacity: 0.22; }
+  35% { fill-opacity: 0.72; }
+  100% { fill-opacity: 0.4; }
+}
+.tint.tint-conquest-swoosh .tint-rim.r3 {
+  animation: tint-conquest-rim 1.45s ease-out forwards;
+}
+@keyframes tint-conquest-rim {
+  0%, 100% { stroke-opacity: 0.3; }
+  45% { stroke-opacity: 0.85; }
+}
 .demo .tint .r1 { stroke-opacity: 0.22; }
 .demo .tint .r2 { stroke-opacity: 0.32; }
 .demo .tint .r3 { stroke-opacity: 0.7; }
@@ -106,16 +178,26 @@ html, body {
 .lane-line { stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 6 4.5; stroke-opacity: 0.75; stroke-linecap: round; }
 .lane-dot, .lane-arrow { fill: var(--ink); fill-opacity: 0.8; }
 .lane-caption { font-family: var(--font-body); font-style: italic; font-size: 10px; fill: var(--ink); fill-opacity: 0.8; }
-.lane.active .lane-line { stroke: #8a2d14; stroke-width: 2.4; stroke-opacity: 1; }
+.lane.active .lane-line {
+  stroke: #8a2d14;
+  stroke-width: 2.4;
+  stroke-opacity: 1;
+}
+.lane.active.from-focus .lane-line { animation: lane-march 0.9s linear infinite; }
+.lane.active.to-focus .lane-line { animation: lane-march 0.9s linear infinite reverse; }
 .lane.active .lane-under { stroke: #fff3cf; stroke-opacity: 0.9; stroke-width: 6; }
+@keyframes lane-march { to { stroke-dashoffset: -21; } }
 
 /* Hit areas & highlight. No transitions or animations here: any running
    animation repaints the overlay every frame, which re-runs Layerize. */
-.hit { fill: transparent; stroke: transparent; cursor: pointer; stroke-linejoin: round; }
-.has-focus .hit { fill: rgba(40, 24, 8, 0.16); }
-.has-focus .hit.focus { fill: rgba(255, 244, 214, 0.22); stroke: #fff6dc; stroke-width: 3.2; }
-.has-focus .hit.neighbour { fill: rgba(255, 238, 190, 0.07); stroke: #f0c859; stroke-width: 2.2; stroke-dasharray: 7 4; }
-.hit.selected { stroke: #ffe8a3 !important; stroke-width: 4.2 !important; stroke-dasharray: none !important; filter: url(#glow); }
+.hit { fill: transparent; cursor: pointer; }
+
+/* Highlights sit in the base layer, under trees and mountains. */
+.outline { fill: none; stroke: none; stroke-linejoin: round; }
+.has-focus .outline { fill: rgba(40, 24, 8, 0.16); }
+.has-focus .outline.neighbour { fill: rgba(255, 238, 190, 0.07); stroke: #f0c859; stroke-width: 2.2; stroke-dasharray: 7 4; }
+.has-focus .outline.focus { fill: rgba(255, 244, 214, 0.22); stroke: #fff6dc; stroke-width: 3.2; stroke-dasharray: none; }
+.outline.selected { stroke: #ffe8a3 !important; stroke-width: 4.2 !important; stroke-dasharray: none !important; filter: url(#glow); }
 .lane { pointer-events: none; }
 
 /* Army badges on stone forts */
@@ -123,7 +205,7 @@ html, body {
 .badge.focus .badge-inner { transform: scale(1.22); }
 .badge.neighbour .badge-inner { transform: scale(1.08); }
 .badge-disc { fill: #f4ead0; stroke: var(--ink); stroke-width: 1.5; }
-.badge.owned .badge-disc { fill: currentColor; }
+.badge-count.owned .badge-disc { fill: currentColor; }
 .badge-shine { fill: none; stroke: #fff; stroke-width: 1.2; stroke-opacity: 0.35; stroke-dasharray: 14 60; stroke-dashoffset: -34; }
 .badge-num {
   font-family: var(--font-display);
@@ -132,7 +214,82 @@ html, body {
   text-anchor: middle;
   fill: var(--ink);
 }
-.badge.owned .badge-num { fill: #fff; paint-order: stroke; stroke: rgba(30, 18, 6, 0.55); stroke-width: 1.6px; }
+.badge-count.owned .badge-num { fill: #fff; paint-order: stroke; stroke: rgba(30, 18, 6, 0.55); stroke-width: 1.6px; }
+
+/* Offshore badges (small islands): leader line back to the island, clickable like the land. */
+.badge-leader path { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-dasharray: 3 2.5; stroke-opacity: 0.7; }
+.badge-leader circle { fill: var(--ink); fill-opacity: 0.75; }
+.badge-count.offshore { pointer-events: all; cursor: pointer; }
+
+/* Miniature armies on the symbols layer (demo mode). */
+.armies { pointer-events: none; }
+.map-stage:not(.demo) .armies { visibility: hidden; }
+.unit-layer { visibility: hidden; }
+.map-stage.demo .unit-layer.has-units { visibility: visible; }
+.unit-layer.focus .unit-motion { animation-duration: 0.38s; }
+/* Size + position come from unitMotion.ts (it needs exact footprints for collisions). */
+.unit-fig.idle .unit-motion,
+.unit-fig.idle .unit-leg-l,
+.unit-fig.idle .unit-leg-r,
+.unit-fig.idle .unit-hoof-f,
+.unit-fig.idle .unit-hoof-r { animation-play-state: paused; }
+.unit-motion {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+@keyframes unit-march {
+  0%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-0.55px) translateX(0.35px); }
+  75% { transform: translateY(-0.35px) translateX(-0.25px); }
+}
+@keyframes unit-trot {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-1.1px); }
+  60% { transform: translateY(-0.25px); }
+}
+@keyframes unit-cannon-idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.35px); }
+}
+@keyframes unit-leg-march {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes unit-gallop-leg {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(14deg); }
+}
+@keyframes unit-ember-flicker {
+  0%, 100% { transform: scale(1); fill: #e8862a; }
+  50% { transform: scale(1.35); fill: #ffd25a; }
+}
+@keyframes unit-smoke-puff {
+  0%, 100% { transform: scale(1); opacity: 0.35; }
+  50% { transform: scale(1.25) translateY(-0.6px); opacity: 0.55; }
+}
+.unit-inf .unit-motion { animation: unit-march 0.62s ease-in-out infinite; }
+.unit-cav .unit-motion { animation: unit-trot 0.46s ease-in-out infinite; }
+.unit-can .unit-motion { animation: unit-cannon-idle 1.1s ease-in-out infinite; }
+.unit-inf .unit-leg-l { transform-origin: -0.5px 3.2px; animation: unit-leg-march 0.62s ease-in-out infinite; }
+.unit-inf .unit-leg-r { transform-origin: 0.5px 3.2px; animation: unit-leg-march 0.62s ease-in-out infinite reverse; }
+/* Horse legs swing around the hips; far-side legs run in counter-phase (trot gait). */
+.unit-cav .unit-hoof-f { transform-origin: 2.6px 2.6px; animation: unit-gallop-leg 0.46s ease-in-out infinite; }
+.unit-cav .unit-hoof-r { transform-origin: -2.5px 2.6px; animation: unit-gallop-leg 0.46s ease-in-out infinite reverse; }
+.unit-cav .unit-hoof-f.unit-hoof-far { animation-direction: reverse; }
+.unit-cav .unit-hoof-r.unit-hoof-far { animation-direction: normal; }
+.unit-can .unit-smoke { transform-box: fill-box; transform-origin: center; animation: unit-smoke-puff 2.4s ease-in-out infinite; }
+/* Linstock ember flickers between orange and bright yellow. */
+.unit-can .unit-ember { transform-box: fill-box; transform-origin: center; animation: unit-ember-flicker 0.7s ease-in-out infinite; }
+.layer-symbols.zoomed-out .unit-fig { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) {
+  .unit-motion,
+  .unit-leg-l,
+  .unit-leg-r,
+  .unit-hoof-f,
+  .unit-hoof-r,
+  .unit-smoke,
+  .unit-ember { animation: none !important; }
+}
 
 .t-label {
   font-family: var(--font-sc);
@@ -195,12 +352,6 @@ html, body {
     0 8px 24px rgba(20, 12, 4, 0.35);
 }
 
-.brand { top: 16px; left: 16px; display: flex; gap: 12px; align-items: center; padding: 10px 18px 10px 12px; }
-.brand-mark { width: 40px; height: 40px; color: #6a2f22; }
-.brand-mark svg { width: 100%; height: 100%; }
-.brand h1 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: 0.2em; line-height: 1; color: #5a2518; }
-.brand p { margin: 4px 0 0; font-style: italic; font-size: 13px; color: var(--ink-soft); }
-
 .controls { top: 16px; right: 16px; display: flex; gap: 14px; align-items: center; padding: 10px 14px; font-size: 15px; }
 
 .switch { display: inline-flex; gap: 9px; align-items: center; cursor: pointer; font-family: var(--font-sc); font-size: 16px; }
@@ -218,7 +369,7 @@ html, body {
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 .segmented { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 5px; overflow: hidden; }
-.segmented button, .btn, .zoom button, .chip, .info-close {
+.segmented button, .btn, .chip, .info-close {
   font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer;
 }
 .segmented button { padding: 4px 10px; font-family: var(--font-display); font-weight: 600; font-size: 13px; }
@@ -241,11 +392,6 @@ html, body {
 .dot { width: 11px; height: 11px; border-radius: 50%; border: 1.2px solid var(--ink); display: inline-block; flex: none; }
 .muted { color: var(--ink-soft); font-style: italic; }
 
-.zoom { right: 16px; bottom: 16px; display: grid; padding: 4px; }
-.zoom button { width: 36px; height: 34px; font-size: 22px; line-height: 1; font-family: var(--font-display); border-radius: 4px; }
-.zoom button:hover { background: rgba(255, 250, 235, 0.8); }
-.zoom button + button { border-top: 1px solid rgba(59, 42, 26, 0.3); }
-
 .hint {
   position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); margin: 0;
   font-style: italic; font-size: 14px; color: #f1e4c3; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
@@ -255,8 +401,8 @@ html, body {
 /* --------------------------------------------------------- info card ---- */
 
 .info-card {
-  top: 84px; right: 16px; width: 320px; padding: 16px 18px 14px;
-  opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+  bottom: 16px; right: 16px; width: 320px; padding: 16px 18px 14px; z-index: 3;
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
 }
 .info-card.open { opacity: 1; transform: none; pointer-events: auto; }
 .info-close { position: absolute; top: 6px; right: 10px; font-size: 24px; line-height: 1; color: var(--ink-soft); }
@@ -280,23 +426,235 @@ html, body {
 .sea-mark { font-size: 15px; color: #3d6378; margin-left: 2px; }
 .info-foot { margin-top: 10px; font-size: 12px; }
 
+/* -------------------------------------------------------- attack flow --- */
+
+.attack-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(300px, 88vw);
+  padding: 12px 16px 14px;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  z-index: 9;
+  box-shadow: 0 10px 28px rgba(20, 12, 4, 0.42);
+}
+.attack-panel.open { opacity: 1; }
+.attack-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+.attack-modal > .info-close { z-index: 2; }
+.attack-steps {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
+  font-family: var(--font-display); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-soft); padding-right: 28px;
+}
+.attack-step.is-active { color: var(--ink); font-weight: 800; }
+.attack-step-sep { opacity: 0.45; font-weight: 600; }
+.attack-dice-mount {
+  order: 10;
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+  margin-top: 2px;
+  border-top: 1px dashed rgba(59, 42, 26, 0.35);
+  overflow: visible;
+}
+.attack-dice-mount:empty { display: none; border-top: none; padding-top: 0; margin-top: 0; }
+.attack-panel-body { display: flex; flex-direction: column; gap: 6px; }
+.attack-roll-hint { font-size: 12px; margin: 0; }
+.attack-battle-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 10px; }
+.attack-stat { display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: space-between; text-align: center; }
+.attack-stat .info-armies, .attack-end .info-armies { margin: 0; width: 38px; height: 38px; font-size: 17px; }
+.attack-roll-hint, .attack-battle-stats + .attack-stepper-hint { text-align: center; }
+.attack-stat-label { font-size: 11px; font-family: var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
+html.attack-panel-open .info-card { opacity: 0; pointer-events: none; transform: translateY(8px); }
+
+/* Screen-space controls over the map (not zoomed with the board). */
+.map-hud-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+.map-stage:not(.demo) .territory-attack-btn { display: none !important; }
+
+.territory-attack-btn {
+  position: absolute;
+  pointer-events: auto;
+  padding: 5px 12px 6px;
+  font-family: var(--font-sc);
+  font-size: 13px;
+  will-change: transform;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: linear-gradient(160deg, #f4e8ca, #e6d3a6);
+  box-shadow: 0 4px 14px rgba(20, 12, 4, 0.35);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.territory-attack-btn:hover { background: #fff6dd; border-color: #6a2f22; color: #6a2f22; }
+
+.march-overlay { pointer-events: none; }
+.battle-fx, .battle-ground { pointer-events: none; }
+.battle-loss {
+  font-family: var(--font-display); font-weight: 800; font-size: 15px; text-anchor: middle;
+  paint-order: stroke; stroke: #fff6dc; stroke-width: 3.5px; stroke-linejoin: round;
+}
+
+.map-stage.attack-flow { cursor: crosshair; }
+
+.attack-kicker {
+  font-family: var(--font-display); font-weight: 600; font-size: 11px; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--ink-soft); margin-bottom: 8px;
+}
+.attack-route {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.attack-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  min-width: 0;
+}
+.attack-end-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+.attack-end-armies { flex-shrink: 0; }
+.attack-name { font-family: var(--font-sc); line-height: 1.25; font-size: 13px; word-break: break-word; }
+.attack-arrow {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  color: #6a2f22;
+  opacity: 0.85;
+  align-self: center;
+  padding-top: 4px;
+}
+
+.attack-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0 4px;
+  border-top: 1px dashed rgba(59, 42, 26, 0.4);
+}
+.attack-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.attack-stepper-label { font-family: var(--font-display); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); }
+.attack-stepper-controls { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.attack-stepper-hint { font-size: 12px; margin: 0; }
+.attack-commit {
+  min-width: 36px; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 22px;
+}
+.stepper-btn {
+  font: inherit; color: inherit; width: 34px; height: 34px; border-radius: 6px; border: 1.5px solid var(--ink);
+  background: rgba(255, 250, 235, 0.65); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.stepper-btn:hover { background: #fff6dd; }
+
+.attack-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: stretch; }
+.attack-actions .btn { flex: 1 1 auto; min-width: 0; text-align: center; }
+.btn-primary { background: #6a2f22; color: var(--parchment); border-color: var(--ink); }
+.btn-primary:hover { background: #4a2316; }
+
+.attack-dice {
+  display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start;
+  padding: 12px 0; border-top: 1px dashed rgba(59, 42, 26, 0.4);
+}
+.attack-dice-title { font-family: var(--font-sc); font-size: 13px; margin-bottom: 6px; text-align: center; }
+.attack-dice-vs { font-style: italic; color: var(--ink-soft); align-self: center; padding-top: 18px; }
+.attack-loss { text-align: center; font-size: 13px; margin-top: 6px; }
+.dice-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.die {
+  width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px;
+  border: 1.5px solid var(--ink); background: #fff9eb; font-family: var(--font-display); font-weight: 800; font-size: 18px;
+  box-shadow: inset 0 -2px 0 rgba(59, 42, 26, 0.15);
+}
+
+/*
+ * Attack flow: crush everything off the source + valid targets, punch those up.
+ * `.attack-mode` stays on through commit/battle; dimming keys off `.attack-flow`.
+ */
+.map-stage.attack-flow .tint.attack-dim {
+  filter: brightness(0.62) saturate(0.55);
+  transition: filter 0.35s ease;
+}
+.map-stage.attack-flow .tint.attack-dim .tint-fill {
+  fill-opacity: 0.025;
+  transition: fill-opacity 0.35s ease;
+}
+.demo.map-stage.attack-flow .tint.attack-dim .tint-fill { fill-opacity: 0.04; }
+.map-stage.attack-flow .tint.attack-dim .tint-rim { opacity: 0.12; transition: opacity 0.35s ease; }
+.map-stage.attack-flow .tint:not(.attack-dim) .tint-fill { fill-opacity: 0.5; }
+.demo.map-stage.attack-flow .tint:not(.attack-dim) .tint-fill { fill-opacity: 0.58; }
+.map-stage.attack-flow .tint:not(.attack-dim) .r3 { stroke-opacity: 0.85; }
+
+.map-stage.attack-flow .tint.attack-from:not(.attack-dim) .tint-fill { fill-opacity: 0.62; }
+.demo.map-stage.attack-flow .tint.attack-from:not(.attack-dim) .tint-fill { fill-opacity: 0.68; }
+.map-stage.attack-flow .tint.attack-from:not(.attack-dim) { color: #2f6db3; filter: brightness(1.08); }
+.map-stage.attack-flow .tint.attack-target:not(.attack-dim) .tint-fill { fill-opacity: 0.56; }
+.demo.map-stage.attack-flow .tint.attack-target:not(.attack-dim) .tint-fill { fill-opacity: 0.62; }
+.map-stage.attack-flow .tint.attack-target:not(.attack-dim) { color: #c43d32; filter: brightness(1.06); }
+
+.map-stage.attack-flow .unit-layer.attack-dim,
+.map-stage.attack-flow .t-label.attack-dim,
+.map-stage.attack-flow .badge.attack-dim {
+  opacity: 0.22;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.map-stage.attack-flow .unit-layer.attack-dim .unit-motion { animation-play-state: paused; }
+
+.map-stage.attack-flow .hit.attack-dim {
+  pointer-events: none;
+  cursor: default;
+}
+.map-stage.attack-flow .badge-count.attack-dim {
+  pointer-events: none;
+}
+
+.map-stage.attack-flow .outline.attack-from,
+.map-stage.attack-mode .outline.attack-from {
+  fill: rgba(47, 109, 179, 0.32); stroke: #2f6db3; stroke-width: 3.8; stroke-dasharray: none;
+}
+.map-stage.attack-flow .outline.attack-target,
+.map-stage.attack-mode .outline.attack-target {
+  fill: rgba(184, 53, 43, 0.26); stroke: #b8352b; stroke-width: 3.2; stroke-dasharray: 6 3;
+}
+.badge.attack-from .badge-inner { filter: drop-shadow(0 0 6px rgba(47, 109, 179, 0.75)); }
+.badge.attack-target .badge-inner { filter: drop-shadow(0 0 5px rgba(184, 53, 43, 0.65)); }
+.t-label.attack-from { fill: #2f6db3; font-weight: 700; }
+.t-label.attack-target { fill: #b8352b; font-weight: 700; }
+
+.controls .btn.active { background: var(--ink); color: var(--parchment); }
+
 /* ------------------------------------------------------------ mobile ---- */
 
 @media (max-width: 760px) {
-  .brand { top: 10px; left: 10px; padding: 6px 12px 6px 8px; gap: 8px; }
-  .brand-mark { width: 28px; height: 28px; }
-  .brand h1 { font-size: 16px; }
-  .brand p { display: none; }
-  .controls { top: auto; bottom: 10px; left: 10px; right: 64px; padding: 8px 10px; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+  .controls { top: auto; bottom: 10px; left: 10px; right: 10px; padding: 8px 10px; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
   .switch { font-size: 14px; }
   .legend { top: 10px; bottom: auto; left: auto; right: 10px; min-width: 0; padding: 6px 10px; }
   .legend h3 { display: none; }
   .legend li { font-size: 12px; }
   .legend li .muted { display: none; }
-  .zoom { right: 10px; bottom: 10px; }
   .hint { display: none; }
   .info-card {
-    top: auto; right: 10px; left: 10px; bottom: 112px; width: auto; max-height: 50vh; overflow: auto;
+    right: 10px; left: auto; bottom: 112px; width: min(320px, calc(100vw - 20px)); max-height: 50vh; overflow: auto;
     transform: translateY(12px);
   }
+  .attack-panel { width: min(280px, calc(100vw - 24px)); max-height: 55vh; overflow: auto; }
 }

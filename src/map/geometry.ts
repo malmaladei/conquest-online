@@ -230,6 +230,8 @@ export interface SeaLane {
   border: Border;
   /** Polyline points (SVG units); renderer smooths it into a curve. */
   points: Pair[];
+  /** Territory at points[0]; animated dashes run from here toward the other end. */
+  from: TerritoryId;
   /** True for lanes that leave the map edge (wrap-around connection). */
   wraps?: 'west' | 'east';
 }
@@ -372,14 +374,14 @@ export function buildGeometry(): MapGeometry {
       // Wrap-around lane: leaves the west edge from Alaska and re-enters on the east.
       const ak = project([-168.5, 65.2]);
       const km = project([190.5, 65.6]);
-      seaLanes.push({ border, points: [ak, [ak[0] - 4, ak[1] + 6], [-14, ak[1] + 10]], wraps: 'west' });
-      seaLanes.push({ border, points: [km, [km[0] + 6, km[1] + 8], [MAP_WIDTH + 14, ak[1] + 10]], wraps: 'east' });
+      seaLanes.push({ border, points: [ak, [ak[0] - 4, ak[1] + 6], [-14, ak[1] + 10]], from: border.a, wraps: 'west' });
+      seaLanes.push({ border, points: [km, [km[0] + 6, km[1] + 8], [MAP_WIDTH + 14, ak[1] + 10]], from: border.b, wraps: 'east' });
       continue;
     }
     const via = (SEA_LANE_VIA[`${border.a}|${border.b}`] ?? []).map(project);
     const start = via.length ? closestPointTo(a.shape, via[0]) : closestPair(a.shape, b.shape)[0];
     const end = via.length ? closestPointTo(b.shape, via[via.length - 1]) : closestPair(a.shape, b.shape)[1];
-    seaLanes.push({ border, points: [start, ...via, end] });
+    seaLanes.push({ border, points: [start, ...via, end], from: border.a });
   }
 
   return {
